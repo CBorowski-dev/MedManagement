@@ -2,6 +2,7 @@ package de.medmanagement.model;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
@@ -60,18 +61,23 @@ public class UserDataService {
     }
 
     /**
-     *
-     * @param drugId
-     * @return
+     * Deletes the drug with the given id, but only if it belongs to the given user.
+     * @param drugId ID of the drug to delete
+     * @param userName Name of the user who must own the drug
+     * @return true if the drug was deleted, false if it does not exist or belongs to another user
      */
+    @Transactional
     public boolean deleteDrug(Integer drugId, String userName) {
-        if (drugId != null) {
-            UserData userData = getUserData(userName);
-            Drug drug = userData.getDrug(drugId);
-            drugRepository.deleteById(drugId);
-            return userData.removeDrug(drug);
+        if (drugId == null || userName == null) {
+            return false;
         }
-        return false;
+        Optional<Drug> ownedDrug = drugRepository.findByIdAndUserName(drugId, userName);
+        if (ownedDrug.isEmpty()) {
+            return false;
+        }
+        drugRepository.delete(ownedDrug.get());
+        getUserData(userName).removeDrug(ownedDrug.get());
+        return true;
     }
 
     /**
