@@ -1,5 +1,6 @@
 package de.medmanagement.batch;
 
+import de.medmanagement.MedManagementProperties;
 import de.medmanagement.mail.EmailServiceImpl;
 import de.medmanagement.model.Drug;
 import de.medmanagement.model.UserDataService;
@@ -28,6 +29,10 @@ public class CheckDrugStatusTask implements Tasklet {
     @Autowired
     private EmailServiceImpl emailService;
 
+    // Field injection kept: BatchConfiguration creates this tasklet with "new CheckDrugStatusTask()"
+    @Autowired
+    private MedManagementProperties properties;
+
     @Value( "${perform.job.check_drug_status}" )
     private String performJob;
 
@@ -44,7 +49,7 @@ public class CheckDrugStatusTask implements Tasklet {
                         user.isDisabled())) {
                     ArrayList<Drug> drugs = userDataService.getDrugs(user.getName());
                     for (Drug drug : drugs) {
-                        if (drug.getDaysLeft() < 14) {
+                        if (drug.getDaysLeft() < properties.stock().warningDays()) {
                             scarceDrugs.add(drug);
                         }
                     }

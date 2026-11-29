@@ -23,6 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -82,6 +83,23 @@ class MainControllerTest {
         @DisplayName("own drug list is still accessible")
         void drugListIsAccessible() {
             assertThat(mvc.get().uri("/showDrugs")).hasStatusOk();
+        }
+
+        @Test
+        @DisplayName("drug list colours follow the critical (8) and warning (14) thresholds")
+        void drugListColoursFollowThresholds() {
+            // given: 2 pills per day -> 7, 8, 13 and 14 days left
+            given(userDataService.getDrugs("user")).willReturn(new ArrayList<>(List.of(
+                    drugWithPills("A", 14), drugWithPills("B", 16), drugWithPills("C", 26), drugWithPills("D", 28))));
+
+            assertThat(mvc.get().uri("/showDrugs"))
+                    .hasStatusOk()
+                    .model().containsEntry("color", new String[]{
+                            "rgb(255,0,0)", "rgb(255,140,0)", "rgb(255,140,0)", "rgb(34,139,34)"});
+        }
+
+        private Drug drugWithPills(String name, int pills) {
+            return new Drug(name, pills, new Date(), 1, 0, 1, false, 100, null, "user");
         }
 
         @Test

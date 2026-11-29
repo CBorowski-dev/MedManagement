@@ -40,7 +40,9 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
         "perform.job.check_drug_consumption=false",
         "management.endpoints.web.exposure.include=*",
         "management.endpoint.shutdown.enabled=true",
-        // No SMTP server in tests; a DOWN mail indicator would turn /health into 503
+        // A mail sender bean is required by EmailServiceImpl; no SMTP server is contacted in these tests.
+        // A DOWN mail indicator would turn /health into 503, so it is disabled.
+        "spring.mail.host=localhost",
         "management.health.mail.enabled=false"
 })
 @DisplayName("Actuator access rules")

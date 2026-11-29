@@ -2,7 +2,6 @@ package de.medmanagement;
 
 import de.medmanagement.model.*;
 import de.medmanagement.rights.*;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -23,24 +22,25 @@ import java.util.Optional;
 @Controller
 public class MainController implements WebMvcConfigurer {
 
-    @Autowired
-    private UserDataService userDataService;
-
-    @Autowired
-    private UsersRepository usersRepository;
-
-    @Autowired
-    private RolesRepository rolesRepository;
-
-    @Autowired
-    private BCryptPasswordEncoder passwordEncoder;
+    private final UserDataService userDataService;
+    private final UsersRepository usersRepository;
+    private final RolesRepository rolesRepository;
+    private final BCryptPasswordEncoder passwordEncoder;
+    private final MedManagementProperties properties;
 
     private final String GREEN = "rgb(34,139,34)";
     private final String ORANGE = "rgb(255,140,0)";
     private final String RED = "rgb(255,0,0)";
 
-    private final int GREEN_MIN = 15;
-    private final int ORANGE_MIN = 8;
+    public MainController(UserDataService userDataService, UsersRepository usersRepository,
+                          RolesRepository rolesRepository, BCryptPasswordEncoder passwordEncoder,
+                          MedManagementProperties properties) {
+        this.userDataService = userDataService;
+        this.usersRepository = usersRepository;
+        this.rolesRepository = rolesRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.properties = properties;
+    }
 
     // Shows the application name when the URL ends with /medmanagement
     public String index() {
@@ -141,9 +141,9 @@ public class MainController implements WebMvcConfigurer {
             label[i] = drugs.get(i).getName();
             point[i] = drugs.get(i).getDaysLeft();
             color[i] = GREEN;
-            if (point[i] < ORANGE_MIN) {
+            if (point[i] < properties.stock().criticalDays()) {
                 color[i] = RED;
-            } else if (point[i] < GREEN_MIN) {
+            } else if (point[i] < properties.stock().warningDays()) {
                 color[i] = ORANGE;
             }
         }
