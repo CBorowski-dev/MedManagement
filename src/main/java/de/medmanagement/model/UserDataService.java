@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.*;
 
 @Service
@@ -119,11 +120,10 @@ public class UserDataService {
      * @param userName
      * @return
      */
-    public boolean changeDrugCount(Integer drugId, int count, String comment, String userName) {
+    public boolean changeDrugCount(Integer drugId, int count, LocalDate availableFrom, String comment, String userName) {
         if (drugId != null) {
             Drug drug = getUserData(userName).getDrug(drugId);
-            DrugHistoryEntry entry = new DrugHistoryEntry(count, new Date(), comment);
-            drug.addHistoryEntry(entry);
+            drug.addDrugCount(count, availableFrom, comment);
             drugRepository.save(drug);
 
             return true;

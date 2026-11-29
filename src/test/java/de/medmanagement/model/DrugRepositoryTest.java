@@ -76,6 +76,24 @@ class DrugRepositoryTest {
     }
 
     @Test
+    @DisplayName("a backdated purchase is persisted and counted from its date after reloading")
+    void backdatedPurchaseIsPersisted() {
+        // given: 20 pills on 01.10.2026 (1-0-1), 20 more available from 15.10.2026
+        LocalDate oct01 = LocalDate.of(2026, 10, 1);
+        Drug drug = new Drug("MedC", 20, Date.from(oct01.atStartOfDay(ZoneId.systemDefault()).toInstant()),
+                1, 0, 1, false, 20, null, "alice");
+        drug.addDrugCount(20, LocalDate.of(2026, 10, 15), "new package", LocalDate.of(2026, 10, 20));
+        Integer id = drugRepository.saveAndFlush(drug).getId();
+        entityManager.clear();
+
+        // when
+        Drug reloaded = drugRepository.findById(id).orElseThrow();
+
+        // then
+        assertThat(reloaded.getCurrentDrugCount(LocalDate.of(2026, 10, 20))).isEqualTo(10f);
+    }
+
+    @Test
     @DisplayName("the same user cannot have two drugs with the same name")
     void sameNameForSameUserIsRejected() {
         Drug duplicate = new Drug("MedA", 50, new Date(), 1, 0, 0, false, 50, null, "alice");

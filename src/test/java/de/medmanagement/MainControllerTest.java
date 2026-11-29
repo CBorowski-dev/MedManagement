@@ -1,5 +1,6 @@
 package de.medmanagement;
 
+import de.medmanagement.model.Drug;
 import de.medmanagement.model.UserDataService;
 import de.medmanagement.rights.Role;
 import de.medmanagement.rights.RolesRepository;
@@ -21,11 +22,18 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
+import java.time.LocalDate;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 @WebMvcTest(MainController.class)
@@ -74,6 +82,52 @@ class MainControllerTest {
         @DisplayName("own drug list is still accessible")
         void drugListIsAccessible() {
             assertThat(mvc.get().uri("/showDrugs")).hasStatusOk();
+        }
+
+        @Test
+        @DisplayName("the change-count form offers a purchase date that defaults to today")
+        void changeCountFormHasPurchaseDate() {
+            given(userDataService.getDrug(1, "user")).willReturn(drug());
+
+            assertThat(mvc.post().uri("/changeDrugCount").with(csrf()).param("id", "1"))
+                    .hasStatusOk()
+                    .hasViewName("changeDrugCountForm")
+                    .bodyText()
+                    .contains("type=\"date\"")
+                    .contains("name=\"availableFrom\"")
+                    .contains("value=\"" + LocalDate.now() + "\"");
+        }
+
+        @Test
+        @DisplayName("submitting the change-count form passes the purchase date to the service")
+        void changeCountPassesPurchaseDate() {
+            assertThat(mvc.post().uri("/changeDrugCountForm").with(csrf())
+                    .param("id", "1").param("count", "20")
+                    .param("availableFrom", "2026-10-15").param("comment", "new package"))
+                    .hasStatus3xxRedirection().hasRedirectedUrl("showDrugs");
+
+            then(userDataService).should()
+                    .changeDrugCount(1, 20, LocalDate.of(2026, 10, 15), "new package", "user");
+        }
+
+        @Test
+        @DisplayName("an invalid purchase date shows the form again with an error message")
+        void invalidPurchaseDateShowsError() {
+            given(userDataService.getDrug(1, "user")).willReturn(drug());
+            willThrow(new IllegalArgumentException("The date must not be in the future."))
+                    .given(userDataService).changeDrugCount(anyInt(), anyInt(), any(), any(), anyString());
+
+            assertThat(mvc.post().uri("/changeDrugCountForm").with(csrf())
+                    .param("id", "1").param("count", "20").param("availableFrom", "2999-01-01"))
+                    .hasStatusOk()
+                    .hasViewName("changeDrugCountForm")
+                    .bodyText().contains("The date must not be in the future.");
+        }
+
+        private Drug drug() {
+            Drug drug = new Drug("MedA", 20, new Date(), 1, 0, 1, false, 20, null, "user");
+            drug.setId(1);
+            return drug;
         }
     }
 

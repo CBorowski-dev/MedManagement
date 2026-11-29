@@ -14,6 +14,7 @@ import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.view.RedirectView;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -357,21 +358,31 @@ public class MainController implements WebMvcConfigurer {
 
         ChangeDrugCountData changeDrugCountData = new ChangeDrugCountData(userDataService.getDrug(drugId, getUserName()));
         model.addAttribute("changeDrugCountData", changeDrugCountData);
+        model.addAttribute("today", LocalDate.now());
 
         return "changeDrugCountForm";
     }
 
     /**
-     *
+     * Adds the entered pills, available from the entered date. An invalid date shows the form again with an error.
      * @param data
      * @return
      */
     @PostMapping(path="/changeDrugCountForm") // Map ONLY POST Requests
-    public RedirectView changeDrugCountFormSubmit(@ModelAttribute("changeDrugCountData") ChangeDrugCountData data) {
-
-        userDataService.changeDrugCount(data.getId(), data.getCount(), data.getComment(), getUserName());
-
-        return new RedirectView("showDrugs");
+    public String changeDrugCountFormSubmit(@ModelAttribute("changeDrugCountData") ChangeDrugCountData data, Model model) {
+        try {
+            userDataService.changeDrugCount(data.getId(), data.getCount(), data.getAvailableFrom(), data.getComment(), getUserName());
+        } catch (IllegalArgumentException e) {
+            ChangeDrugCountData form = new ChangeDrugCountData(userDataService.getDrug(data.getId(), getUserName()));
+            form.setCount(data.getCount());
+            form.setAvailableFrom(data.getAvailableFrom());
+            form.setComment(data.getComment());
+            model.addAttribute("changeDrugCountData", form);
+            model.addAttribute("today", LocalDate.now());
+            model.addAttribute("errorMessage", e.getMessage());
+            return "changeDrugCountForm";
+        }
+        return "redirect:showDrugs";
     }
 
     /**
