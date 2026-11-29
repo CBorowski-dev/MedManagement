@@ -5,8 +5,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Date;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -18,6 +21,13 @@ class DrugRepositoryTest {
 
     @Autowired
     private DrugRepository drugRepository;
+
+    @Autowired
+    private TestEntityManager entityManager;
+
+    private static Date daysAgo(int days) {
+        return Date.from(LocalDate.now().minusDays(days).atStartOfDay(ZoneId.systemDefault()).toInstant());
+    }
 
     private Drug alicesDrug;
 
@@ -46,6 +56,23 @@ class DrugRepositoryTest {
 
         assertThat(drugRepository.findAllByUserName("alice")).extracting(Drug::getName).containsExactly("MedA");
         assertThat(drugRepository.findAllByUserName("bob")).extracting(Drug::getName).containsExactly("MedA");
+    }
+
+    @Test
+    @DisplayName("a dose change is persisted as a new history entry and reloaded in order")
+    void doseChangeIsPersistedAsHistory() {
+        // given: 100 pills, 1-0-1 since 10 days, reduced to 1-0-0 four days ago
+        Drug drug = new Drug("MedB", 100, daysAgo(10), 1, 0, 1, false, 100, null, "alice");
+        drug.changeDose(1, 0, 0, daysAgo(4), "reduced");
+        Integer id = drugRepository.saveAndFlush(drug).getId();
+        entityManager.clear();
+
+        // when
+        Drug reloaded = drugRepository.findById(id).orElseThrow();
+
+        // then: 6 days * 2 pills + 4 days * 1 pill = 16 pills consumed
+        assertThat(reloaded.getCurrentDrugCount()).isEqualTo(84f);
+        assertThat(reloaded.getEveningDose()).isEqualTo(0f);
     }
 
     @Test

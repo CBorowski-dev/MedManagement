@@ -4,6 +4,10 @@ import jakarta.persistence.*;
 import org.antlr.v4.runtime.misc.NotNull;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 /**
@@ -103,9 +107,51 @@ public class Drug {
      * @return
      */
     private int calculateDrugConsumption(DrugDoseHistoryEntry entry, Date oldDate, Date newDate) {
-        Duration duration = Duration.ofMillis(newDate.getTime() - oldDate.getTime());
-        int dayCount = (int) duration.getSeconds()/60/60/24;
+        long dayCount = daysBetween(oldDate, newDate);
         return (int) (dayCount * (entry.getMorningDose() + entry.getEveningDose() + entry.getNoonDose()));
+    }
+
+    /**
+     * Counts calendar days between two dates (in the system time zone), so that days
+     * with 23 or 25 hours (daylight saving time changes) still count as one day.
+     */
+    private static long daysBetween(Date from, Date to) {
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate fromDay = Instant.ofEpochMilli(from.getTime()).atZone(zone).toLocalDate();
+        LocalDate toDay = Instant.ofEpochMilli(to.getTime()).atZone(zone).toLocalDate();
+        return ChronoUnit.DAYS.between(fromDay, toDay);
+    }
+
+    /**
+     * Changes the daily dose from the given date on. Consumption before that date is
+     * still calculated with the previous dose. Like the initial dose, a change takes
+     * effect at midnight of the change date; a second change on the same day replaces
+     * the first one.
+     *
+     * @param changeDate date of the change; must not be before the latest dose change
+     * @return true if the dose was changed, false if it equals the current dose
+     */
+    public boolean changeDose(float morningDose, float noonDose, float eveningDose, Date changeDate, String comment) {
+        DrugDoseHistoryEntry latest = getLatestDrugDoseHistoryEntry();
+        if (latest.getMorningDose() == morningDose
+                && latest.getNoonDose() == noonDose
+                && latest.getEveningDose() == eveningDose) {
+            return false;
+        }
+        long daysSinceLatestChange = daysBetween(latest.getCreationDate(), changeDate);
+        if (daysSinceLatestChange < 0) {
+            throw new IllegalArgumentException("A dose change cannot be dated before the latest dose change");
+        }
+        if (daysSinceLatestChange == 0) {
+            latest.setMorningDose(morningDose);
+            latest.setNoonDose(noonDose);
+            latest.setEveningDose(eveningDose);
+            latest.setComment(comment);
+        } else {
+            // Keep the list ordered by creation date, newest first (see @OrderBy)
+            drugDoseHistoryEntries.add(0, new DrugDoseHistoryEntry(morningDose, noonDose, eveningDose, changeDate, comment));
+        }
+        return true;
     }
 
     public Integer getId() {
@@ -128,24 +174,12 @@ public class Drug {
         return getLatestDrugDoseHistoryEntry().getMorningDose();
     }
 
-    public void setMorningDose(float morningDose) {
-        getLatestDrugDoseHistoryEntry().setMorningDose(morningDose);
-    }
-
     public float getNoonDose() {
         return getLatestDrugDoseHistoryEntry().getNoonDose();
     }
 
-    public void setNoonDose(float noonDose) {
-        getLatestDrugDoseHistoryEntry().setNoonDose(noonDose);
-    }
-
     public float getEveningDose() {
         return getLatestDrugDoseHistoryEntry().getEveningDose();
-    }
-
-    public void setEveningDose(float eveningDose) {
-        getLatestDrugDoseHistoryEntry().setEveningDose(eveningDose);
     }
 
     public boolean isOriginalDrug() {

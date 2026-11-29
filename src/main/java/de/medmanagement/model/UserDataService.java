@@ -166,9 +166,8 @@ public class UserDataService {
         Drug drug = userData.getDrug(drugData.getId());
         if (drug != null) {
             drug.setName(drugData.getName());
-            drug.setMorningDose(drugData.getMorningDose());
-            drug.setNoonDose(drugData.getNoonDose());
-            drug.setEveningDose(drugData.getEveningDose());
+            drug.changeDose(drugData.getMorningDose(), drugData.getNoonDose(), drugData.getEveningDose(),
+                    new Date(), "Dose changed");
             drug.setOriginalDrug(drugData.isOriginalDrug());
             drug.setDefaultPackageSize(drugData.getDefaultPackageSize());
 
