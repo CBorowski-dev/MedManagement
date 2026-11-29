@@ -1,6 +1,8 @@
 package de.medmanagement;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
+import org.springframework.boot.actuate.health.HealthEndpoint;
 import org.springframework.boot.autoconfigure.web.servlet.DispatcherServletPath;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -56,6 +58,9 @@ public class WebSecurityConfig {
                                     mvc.matcher("/editUser"),
                                     mvc.matcher("/editUserForm"),
                                     mvc.matcher("/deleteUser")).hasRole("ADMIN")
+                            // Actuator: health is public (container health checks), everything else admin-only
+                            .requestMatchers(EndpointRequest.to(HealthEndpoint.class)).permitAll()
+                            .requestMatchers(EndpointRequest.toAnyEndpoint()).hasRole("ADMIN")
                             .anyRequest().authenticated();
                 })
                 .formLogin(formLogin ->
