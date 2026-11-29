@@ -49,7 +49,13 @@ public class WebSecurityConfig {
         http.authenticationProvider(authenticationProvider());
         http.authorizeHttpRequests((authz) -> {
                         authz
-                            .requestMatchers(mvc.matcher("/showUsers")).hasRole("ADMIN")
+                            // User management is restricted to administrators (all HTTP methods)
+                            .requestMatchers(
+                                    mvc.matcher("/showUsers"),
+                                    mvc.matcher("/createUser"),
+                                    mvc.matcher("/editUser"),
+                                    mvc.matcher("/editUserForm"),
+                                    mvc.matcher("/deleteUser")).hasRole("ADMIN")
                             .anyRequest().authenticated();
                 })
                 .formLogin(formLogin ->
