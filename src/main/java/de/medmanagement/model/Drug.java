@@ -11,7 +11,9 @@ import java.util.*;
  * Anzahl Tabletten und dem zugehörigen Datum der letzten Zählung.
  */
 @Entity // This tells Hibernate to make a table out of this class
-@Table(name = "drugs")
+// Drug names are unique per user, not globally (constraint name matches the existing production schema)
+@Table(name = "drugs", uniqueConstraints = @UniqueConstraint(
+        name = "unique_drug_per_user", columnNames = {"name", "user_name"}))
 public class Drug {
 
     @Id
@@ -19,7 +21,6 @@ public class Drug {
     private Integer id;
 
     @NotNull
-    @Column(unique = true)
     private String name;
     @NotNull
     private boolean isOriginalDrug = false;
