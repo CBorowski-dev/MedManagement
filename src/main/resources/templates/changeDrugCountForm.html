@@ -12,6 +12,8 @@
 
 <h3>Change drug count</h3>
 
+<p th:if="${errorMessage}" th:text="${errorMessage}" style="color:red; font-weight:bold">Error</p>
+
 <form action="#" th:action="@{/changeDrugCountForm}" th:object="${changeDrugCountData}" method="post">
     <table id="noBorder">
         <tr>
@@ -25,6 +27,10 @@
         <tr>
             <td id="noBorder"><label>Additional drug count</label></td>
             <td id="noBorder"><input type="number" th:field="*{count}" /></td>
+        </tr>
+        <tr>
+            <td id="noBorder"><label for="availableFrom">Available from (purchase date)</label></td>
+            <td id="noBorder"><input type="date" th:field="*{availableFrom}" th:max="${today}" required /></td>
         </tr>
         <tr>
             <td id="noBorder"><label>Comment</label></td>

@@ -3,12 +3,13 @@ package de.medmanagement.model;
 import jakarta.persistence.*;
 import org.antlr.v4.runtime.misc.NotNull;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Stellt das konkrete Medikament dar. Inkl. der Einnahmemenge,
@@ -78,37 +79,68 @@ public class Drug {
     }
 
     /**
-     *
-     * @return
+     * Calculates the drug count on the given day by replaying every day since the
+     * drug's first entry: pills become available at midnight of their date, each
+     * completed day consumes the dose effective on that day, and the count never
+     * drops below zero (no pills on hand means nothing can be taken).
      */
-    private int getConsumedDrugCount() {
-        int consumedDrugCount = 0;
-        DrugDoseHistoryEntry entryOld = null;
-        // Initialization of entryNew is necessary for the case when there is only one
-        // drug dose entry for the current drug. Then the for loop is not performed and
-        // therefore the initialization for the entryNew as well.
-        DrugDoseHistoryEntry entryNew = drugDoseHistoryEntries.get(0);
+    float getCurrentDrugCount(LocalDate today) {
+        Map<LocalDate, Integer> additionsPerDay = drugHistoryEntries.stream().collect(Collectors.groupingBy(
+                entry -> toLocalDate(entry.getCreationDate()),
+                Collectors.summingInt(DrugHistoryEntry::getCount)));
 
-        for (int i = drugDoseHistoryEntries.size()-1; i>0; i--) {
-            entryOld = drugDoseHistoryEntries.get(i);
-            entryNew = drugDoseHistoryEntries.get(i-1);
-            consumedDrugCount += calculateDrugConsumption(entryOld, entryOld.getCreationDate(), entryNew.getCreationDate());
+        double count = 0;
+        for (LocalDate day = getFirstDay(); !day.isAfter(today); day = day.plusDays(1)) {
+            count = Math.max(0, count + additionsPerDay.getOrDefault(day, 0));
+            if (day.isBefore(today)) {
+                count = Math.max(0, count - getDailyDose(day));
+            }
         }
-        consumedDrugCount += calculateDrugConsumption(entryNew, entryNew.getCreationDate(), new Date());
-
-        return consumedDrugCount;
+        return (float) count;
     }
 
     /**
-     *
-     * @param entry
-     * @param oldDate
-     * @param newDate
-     * @return
+     * Provides the number of days the drug will last on the given day.
+     * Returns Integer.MAX_VALUE if the current daily dose is zero.
      */
-    private int calculateDrugConsumption(DrugDoseHistoryEntry entry, Date oldDate, Date newDate) {
-        long dayCount = daysBetween(oldDate, newDate);
-        return (int) (dayCount * (entry.getMorningDose() + entry.getEveningDose() + entry.getNoonDose()));
+    int getDaysLeft(LocalDate today) {
+        float dailyDose = getDailyDose(today);
+        if (dailyDose <= 0) {
+            return Integer.MAX_VALUE;
+        }
+        return (int) Math.floor(getCurrentDrugCount(today) / dailyDose);
+    }
+
+    /** Daily dose effective on the given day (newest dose entry dated on or before that day). */
+    private float getDailyDose(LocalDate day) {
+        return drugDoseHistoryEntries.stream()
+                .filter(entry -> !toLocalDate(entry.getCreationDate()).isAfter(day))
+                .max(Comparator.comparing(DrugDoseHistoryEntry::getCreationDate))
+                .map(entry -> entry.getMorningDose() + entry.getNoonDose() + entry.getEveningDose())
+                .orElse(0f);
+    }
+
+    /** The day the drug was created (day of the initial dose). */
+    private LocalDate getCreationDay() {
+        return drugDoseHistoryEntries.stream()
+                .map(entry -> toLocalDate(entry.getCreationDate()))
+                .min(Comparator.naturalOrder())
+                .orElseThrow();
+    }
+
+    /** The earliest day with a count or dose entry. */
+    private LocalDate getFirstDay() {
+        return Stream.concat(
+                        drugHistoryEntries.stream().map(DrugHistoryEntry::getCreationDate),
+                        drugDoseHistoryEntries.stream().map(DrugDoseHistoryEntry::getCreationDate))
+                .map(Drug::toLocalDate)
+                .min(Comparator.naturalOrder())
+                .orElseThrow();
+    }
+
+    /** Converts a date to a calendar day in the system time zone. */
+    private static LocalDate toLocalDate(Date date) {
+        return Instant.ofEpochMilli(date.getTime()).atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
     /**
@@ -116,10 +148,7 @@ public class Drug {
      * with 23 or 25 hours (daylight saving time changes) still count as one day.
      */
     private static long daysBetween(Date from, Date to) {
-        ZoneId zone = ZoneId.systemDefault();
-        LocalDate fromDay = Instant.ofEpochMilli(from.getTime()).atZone(zone).toLocalDate();
-        LocalDate toDay = Instant.ofEpochMilli(to.getTime()).atZone(zone).toLocalDate();
-        return ChronoUnit.DAYS.between(fromDay, toDay);
+        return ChronoUnit.DAYS.between(toLocalDate(from), toLocalDate(to));
     }
 
     /**
@@ -199,57 +228,57 @@ public class Drug {
     }
 
     /**
-     * Adds a history entry for this drug.
-     * @param entry
+     * Adds (or, with a negative count, removes) pills that are available from the given day on.
+     * The day may lie in the past, e.g. when a purchase is entered later.
+     *
+     * @param count number of pills; negative to correct the count downwards
+     * @param availableFrom day the pills were purchased and became available
+     * @throws IllegalArgumentException if the day is missing, in the future or before the drug was created
      */
-    public void addHistoryEntry(DrugHistoryEntry entry) {
-        drugHistoryEntries.add(entry);
+    public void addDrugCount(int count, LocalDate availableFrom, String comment) {
+        addDrugCount(count, availableFrom, comment, LocalDate.now());
+    }
+
+    void addDrugCount(int count, LocalDate availableFrom, String comment, LocalDate today) {
+        if (availableFrom == null) {
+            throw new IllegalArgumentException("Please enter the date from which the pills are available.");
+        }
+        if (availableFrom.isAfter(today)) {
+            throw new IllegalArgumentException("The date must not be in the future.");
+        }
+        if (availableFrom.isBefore(getCreationDay())) {
+            throw new IllegalArgumentException("The date must not be before the drug was created (" + getCreationDay() + ").");
+        }
+        Date date = Date.from(availableFrom.atStartOfDay(ZoneId.systemDefault()).toInstant());
+        drugHistoryEntries.add(new DrugHistoryEntry(count, date, comment));
     }
 
     /**
-     * Provides the day count since the first logged history entry for this drug.
+     * Provides the day count since the first logged count entry for this drug.
      * @return day count
      */
     public int getDaysOff() {
-        Date currentDate = new Date();
-        Duration duration = Duration.ofMillis(currentDate.getTime() - getOldestCountUpdate().getTime());
-
-        // Day count since first logged history entry for this drug
-        return (int) duration.getSeconds()/60/60/24;
+        LocalDate firstCountDay = drugHistoryEntries.stream()
+                .map(entry -> toLocalDate(entry.getCreationDate()))
+                .min(Comparator.naturalOrder())
+                .orElseThrow();
+        return (int) ChronoUnit.DAYS.between(firstCountDay, LocalDate.now());
     }
 
     /**
-     * Provides the day count the drug will available.
-     * @return day count
+     * Provides the number of days the drug will last.
+     * @return day count, Integer.MAX_VALUE if the current daily dose is zero
      */
     public int getDaysLeft() {
-        DrugDoseHistoryEntry entryNew = drugDoseHistoryEntries.get(0);
-        float countPerDay = entryNew.getMorningDose() + entryNew.getNoonDose() + entryNew.getEveningDose();
-        return (int) Math.floor((getTotalDrugCount() - getConsumedDrugCount()) / countPerDay);
+        return getDaysLeft(LocalDate.now());
     }
 
     /**
-     * Provides the total drug count.
-     * @return total drug count
-     */
-    private int getTotalDrugCount() {
-        return drugHistoryEntries.stream().mapToInt(entry -> entry.getCount()).sum();
-    }
-
-    /**
-     * Provides the current drug count.
-     * @return
+     * Provides the current drug count (never negative).
+     * @return current drug count
      */
     public float getCurrentDrugCount() {
-        return getTotalDrugCount() - getConsumedDrugCount();
-    }
-
-    /**
-     * Provides the date of the oldest history entry for this drug.
-     * @return date of the oldest history entry
-     */
-    private Date getOldestCountUpdate() {
-        return drugHistoryEntries.get(drugHistoryEntries.size()-1).getCreationDate();
+        return getCurrentDrugCount(LocalDate.now());
     }
 
     @Override
